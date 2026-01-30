@@ -98,6 +98,17 @@
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; }
 
     .hint { font-size: 0.8rem; color: var(--text-muted); display: block; margin-top: 4px; }
+
+
+footer {
+  margin-top: 3rem;
+  padding: 1.5rem 0;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  border-top: 1px solid var(--border);
+}
+
   </style>
 </head>
 
@@ -217,7 +228,7 @@
         <tr>
           <th>Dependency</th>
           <th>Your Version</th>
-          <th>Latest Online</th>
+          <th>Compatible Online Version</th>
           <th>Action Needed</th>
           <th>Link</th>
         </tr>
@@ -236,7 +247,17 @@
                     <span class="pill status-warn">Update Available</span>
                   {% endif %}
                 </td>
-                <td></td>
+                
+                <td>
+                          {% if vu.link %}
+                            <a href="{{ vu.link }}" target="_blank" rel="noopener noreferrer"
+                              style="text-decoration:none; background: var(--primary); color: #fff; padding: 0.4rem 0.75rem; border-radius: 6px; font-weight: 600;">
+                              View
+                            </a>
+                          {% else %}
+                            <span style="color:var(--text-muted)">N/A</span>
+                          {% endif %}
+                        </td>
               </tr>
             {% endfor %}
           {% else %}
@@ -293,6 +314,14 @@
     <!-- END NEW SECTION -->
 
   {% endif %}
+
+
+<footer>
+  Created by <strong>Alhayaj Mohammed</strong> • 
+  © {{ current_year }} • 
+  Version {{ app_version }}
+</footer>
+
 </div>
 </body>
 </html>
