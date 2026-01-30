@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>POM Graph</title>
+  <style>
+    body { font-family: system-ui, Arial, sans-serif; margin: 1rem 2rem; }
+    #cy { width: 100%; height: 75vh; border: 1px solid #ddd; border-radius: 8px; }
+    .controls { margin: 1rem 0; display: flex; gap: 1rem; align-items: center; }
+    label { font-weight: 600; }
+    .warn { color: #c5221f; font-weight: 600; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 12px; background: #eef3ff; }
+  </style>
+  <!-- Cytoscape.js from CDN -->
+  <script src="https://unpkg.com/cytoscape@3.28.1/dist/cytoscape.min.js"></script>
+</head>
+<body>
+  <h1>POM Graph</h1>
+
+  <form method="post" enctype="multipart/form-data">
+    <input type="file" name="file" accept=".xml">
+    <button type="submit">Visualize</button>
+  </form>
+
+  {% if error %}
+    <p class="warn">{{ error }}</p>
+  {% endif %}
+
+  {% if elements %}
+    <h3>
+      {% if title %} {{ title }} {% else %} {{ summary }} {% endif %}
+      {% if filename %}<span class="pill">{{ filename }}</span>{% endif %}
+    </h3>
+
+    <div class="controls">
+      <label for="layout">Layout:</label>
+      <select id="layout">
+        <option value="breadthfirst">breadthfirst</option>
+        <option value="cose">cose</option>
+        <option value="concentric">concentric</option>
+        <option value="grid">grid</option>
+        <option value="circle">circle</option>
+      </select>
+      <button type="button" id="fit">Fit</button>
+    </div>
+
+    <div id="cy"></div>
+
+    <script>
+      const elements = {{ elements|tojson }};
+
+      const cy = cytoscape({
+        container: document.getElementById('cy'),
+        elements: elements,
+        style: [
+          // Node styles
+          {
+            selector: 'node[type="project"]',
+            style: {
+              'background-color': '#1a73e8',
+              'shape': 'round-rectangle',
+              'label': 'data(label)',
+              'color': '#202124',
+              'text-valign': 'center',
+              'text-halign': 'center',
+              'font-weight': '700',
+              'padding': '8px',
+              'border-width': 2,
+              'border-color': '#174ea6'
+            }
+          },
+          {
+            selector: 'node[type="parent"]',
+            style: {
+              'background-color': '#6d4c41',
+              'shape': 'round-rectangle',
+              'label': 'data(label)',
+              'color': '#202124',
+              'border-width': 2,
+              'border-color': '#4e342e'
+            }
+          },
+          {
+            selector: 'node[type="dependency"]',
+            style: {
+              'background-color': '#34a853',
+              'label': 'data(label)',
+              'color': '#202124',
+              'border-width': 2,
+              'border-color': '#0d652d'
+            }
+          },
+          {
+            selector: 'node[type="depMgmt"]',
+            style: {
+              'background-color': '#fbbc04',
+              'label': 'data(label)',
+              'color': '#202124',
+              'border-width': 2,
+              'border-color': '#b48400',
+              'shape': 'diamond'
+            }
+          },
+          {
+            selector: 'node[type="parentDepMgmt"]',
+            style: {
+              'background-color': '#ff7043',
+              'label': 'data(label)',
+              'color': '#202124',
+              'border-width': 2,
+              'border-color': '#bf360c',
+              'shape': 'diamond'
+            }
+          },
+          {
+            selector: 'node[type="parentBOM"]',
+            style: {
+              'background-color': '#9c27b0',
+              'label': 'data(label)',
+              'color': '#fff',
+              'border-width': 2,
+              'border-color': '#6a0080',
+              'shape': 'hexagon'
+            }
+          },
+
+          // Edge styles
+          {
+            selector: 'edge',
+            style: {
+              'width': 2,
+              'line-color': '#9e9e9e',
+              'target-arrow-color': '#9e9e9e',
+              'target-arrow-shape': 'triangle',
+              'curve-style': 'bezier',
+              'label': 'data(label)',
+              'font-size': 10,
+              'text-background-color': '#fff',
+              'text-background-opacity': 0.7,
+              'text-background-padding': 2
+            }
+          }
+        ],
+        layout: { name: 'breadthfirst', directed: true, padding: 20 }
+      });
+
+      // Controls
+      document.getElementById('layout').addEventListener('change', (e) => {
+        cy.layout({ name: e.target.value, directed: true, padding: 20 }).run();
+      });
+      document.getElementById('fit').addEventListener('click', () => {
+        cy.fit();
+      });
+
+      // Center on click
+      cy.on('tap', 'node', function(evt){
+        const node = evt.target;
+        cy.animate({ fit: { eles: node, padding: 50 } }, { duration: 300 });
+      });
+    </script>
+  {% endif %}
+</body>
+</html>

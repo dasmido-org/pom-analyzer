@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maven Health Check | POM Analyzer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #4f46e5;
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text-main: #1e293b;
+      --text-muted: #64748b;
+      --success: #22c55e;
+      --warning: #ef4444;
+      --border: #e2e8f0;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg);
+      color: var(--text-main);
+      margin: 0;
+      line-height: 1.5;
+       .container { max-width: 1000px; margin: 3rem auto; padding: 0 1.5rem; }
+
+    .header { text-align: center; margin-bottom: 3rem; }
+    .header h1 { font-size: 2.5rem; font-weight: 800; color: var(--primary); margin-bottom: 0.5rem; }
+    .header p { color: var(--text-muted); font-size: 1.1rem; }
+
+    .upload-card {
+      background: var(--card-bg);
+      padding: 2rem;
+      border-radius: 16px;
+      box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+      border: 2px dashed var(--border);
+      text-align: center;
+      transition: all 0.3s ease;
+    }
+    .upload-card:hover { border-color: var(--primary); }
+
+    button {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 0.75rem 1.5rem;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    button:hover { opacity: 0.9; }
+
+    .section-title {
+      margin-top: 2.5rem;
+      font-size: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 0.5rem;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1);
+      margin: 1rem 0;
+    }
+
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th { background: #f1f5f9; padding: 1rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; font-size: 0.75rem; }
+    td { padding: 1rem; border-top: 1px solid var(--border); font-size: 0.95rem; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+    .pill-info { background: #e0e7ff; color: #4338ca; }
+    .status-ok { background: #dcfce7; color: #15803d; }
+    .status-warn { background: #fee2e2; color: #b91c1c; }
+
+    .error-msg {
+      color: var(--warning);
+      background: #fef2f2;
+      padding: 1rem;
+      border-radius: 8px;
+      margin-bottom: 1rem;
+    }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; }
+
+    .hint { font-size: 0.8rem; color: var(--text-muted); display: block; margin-top: 4px; }
+  </style>
+</head>
+
+<body>
+<div class="container">
+  <header class="header">
+    <h1>Maven POM Analyzer</h1>
+    <p>Upload your <code>pom.xml</code> file to see what's inside your project and check for updates.</p>
+  </header>
+
+  <div class="upload-card">
+    <form method="post" enctype="multipart/form-data">
+      <input type="file" name="file" accept=".xml" id="fileInput">
+      <button type="submit">Analyze Now</button>
+    </form>
+  </div>
+
+  {% if error %}
+    <div class="error-msg">⚠️ {{ error }}</div>
+  {% endif %}
+
+  {% if filename %}
+    <div class="section-title">
+      📂 Analyzing: <span class="pill pill-info">{{ filename }}</span>
+    </div>
+
+    <!-- PROJECT IDENTITY / PARENT / PROPERTIES -->
+    <div class="grid">
+      <div class="card">
+        <table>
+          <thead><tr><th colspan="2">Project Identity</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Name (Artifact)</strong><span class="hint">How the computer identifies this</span></td><td>{{ artifactId }}</td></tr>
+            <tr><td><strong>Group</strong><span class="hint">The organization owner</span></td><td>{{ groupId }}</td></tr>
+            <tr><td><strong>Version</strong></td><td><span class="pill pill-info">{{ version }}</span></td></tr>
+            <tr><td><strong>Type</strong></td><td>{{ packaging }}</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <table>
+          <thead><tr><th colspan="2">Parent POM</th></tr></thead>
+          <tbody>
+            <tr><th>groupId</th><td>{{ parent_groupId }}</td></tr>
+            <tr><th>artifactId</th><td>{{ parent_artifactId }}</td></tr>
+            <tr><th>version</th><td>{{ parent_version }}</td></tr>
+            <tr><th>relativePath</th><td>{{ parent_relativePath }}</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <table>
+          <thead><tr><th>Properties</th><th>Value</th></tr></thead>
+          <tbody>
+            {% if properties %}
+              {% for k, v in properties.items() %}
+                <tr><td>{{ k }}</td><td><code>{{ v }}</code></td></tr>
+              {% endfor %}
+            {% else %}
+              <tr><td colspan="2">No custom settings found.</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- PLUGINS -->
+    <h3 class="section-title">🛠️ Build Tools (Plugins)</h3>
+    <div class="card">
+      <table>
+        <thead><tr><th>Tool Name</th><th>Version</th></tr></thead>
+        <tbody>
+          {% if plugins %}
+            {% for p in plugins %}
+              <tr><td>{{ p[1] }}<br><small style="color:var(--text-muted)">{{ p[0] }}</small></td><td>{{ p[2] }}</td></tr>
+            {% endfor %}
+          {% else %}
+            <tr><td colspan="2">No build tools listed.</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- DEPENDENCIES -->
+    <h3 class="section-title">📦 Project Dependencies</h3>
+    <div class="grid">
+      <div class="card">
+        <table>
+          <thead><tr><th colspan="2">Main Dependencies</th></tr></thead>
+          <tbody>
+            {% for d in main_deps %}
+              <tr><td>{{ d[1] }}</td><td><small>{{ d[2] }}</small></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <table>
+          <thead><tr><th colspan="2">Test Dependencies</th></tr></thead>
+          <tbody>
+            {% for d in test_deps %}
+              <tr><td>{{ d[1] }}</td><td><small>{{ d[2] }}</small></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SMART UPDATE CHECKER -->
+    <h3 class="section-title">🚀 Smart Update Checker</h3>
+    <div class="card">
+      <table>
+        <thead>
+        <tr>
+          <th>Dependency</th>
+          <th>Your Version</th>
+          <th>Latest Online</th>
+          <th>Action Needed</th>
+          <th>Link</th>
+        </tr>
+        </thead>
+        <tbody>
+          {% if version_updates %}
+            {% for vu in version_updates %}
+              <tr>
+                <td><strong>{{ vu.artifactId }}</strong></td>
+                <td>{{ vu.current }}</td>
+                <td>{{ vu.latest }}</td>
+                <td>
+                  {% if vu.up_to_date %}
+                    <span class="pill status-ok">✓ Up to date</span>
+                  {% else %}
+                    <span class="pill status-warn">Update Available</span>
+                  {% endif %}
+                </td>
+                <td></td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            <tr><td colspan="4">Everything is looking good!</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 🔥 NEW: DEPENDENCY CLASSIFICATION -->
+    <h3 class="section-title">🔍 Dependency Classification (Custom vs Maven Central)</h3>
+
+    <div class="grid">
+      <!-- Public Maven Central -->
+      <div class="card">
+        <table>
+          <thead><tr><th colspan="3">Public Maven (Central)</th></tr></thead>
+          <tbody>
+            {% if maven_deps %}
+              {% for d in maven_deps %}
+                <tr>
+                  <td><code>{{ d.groupId }}</code></td>
+                  <td>{{ d.artifactId }}</td>
+                  <td><span class="pill pill-info">{{ d.version }}</span></td>
+                </tr>
+              {% endfor %}
+            {% else %}
+              <tr><td colspan="3">No public Maven dependencies detected.</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Custom / Private / Non‑Central -->
+      <div class="card">
+        <table>
+          <thead><tr><th colspan="3">Custom / Private / Non‑Central</th></tr></thead>
+          <tbody>
+            {% if custom_deps %}
+              {% for d in custom_deps %}
+                <tr>
+                  <td><code>{{ d.groupId }}</code></td>
+                  <td>{{ d.artifactId }}</td>
+                  <td>{{ d.class }}<br><small style="color:var(--text-muted)">{{ d.reason }}</small></td>
+                </tr>
+              {% endfor %}
+            {% else %}
+              <tr><td colspan="3">No custom dependencies detected.</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <!-- END NEW SECTION -->
+
+  {% endif %}
+</div>
+</body>
+</html>
