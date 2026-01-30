@@ -1,6 +1,8 @@
 from flask import Flask, render_template, request
 import xml.etree.ElementTree as ET
 import requests
+from datetime import datetime
+
 
 # Try to keep your graph feature, but degrade gracefully if graph.py is missing
 try:
@@ -194,6 +196,26 @@ def classify_dependency(dep, project_ctx):
     return ("unknown", "Not on Central and no matching internal heuristics")
 
 # ---------------------------
+# NEW: Build Maven Central link for an artifact
+# ---------------------------
+
+def build_maven_central_link(gid: str, aid: str, latest: str ) -> str:
+    """
+    If latest is known, return the direct artifact page for that version.
+    Otherwise return a search link for G:A on Maven Central.
+    """
+    if gid is None:
+        gid = ""
+    if aid is None:
+        aid = ""
+    if latest:
+        return f"https://central.sonatype.com/artifact/{gid}/{aid}/{latest}/jar"
+    # Fallback: encoded search query
+    q_gid = gid.replace('"', '%22')
+    q_aid = aid.replace('"', '%22')
+    return f'https://central.sonatype.com/search?q=g:%22{q_gid}%22%20AND%20a:%22{q_aid}%22'
+
+# ---------------------------
 # Upload & analyze POM at "/"
 # ---------------------------
 
@@ -275,17 +297,20 @@ def upload_file():
                 else:
                     main_deps.append(entry)
 
-            # Version updates (Maven Central lookup)
+            # Version updates (Maven Central lookup) + direct link
             version_updates = []
             all_deps = dep_mgmt_list + main_deps + test_deps
             for gid, aid, ver in all_deps:
                 latest = get_latest_version(gid, aid)
+                link = build_maven_central_link(gid or "", aid or "", latest)
+
                 version_updates.append({
                     "groupId": gid or "",
                     "artifactId": aid or "",
                     "current": ver or "",
                     "latest": latest or "",
                     "up_to_date": (latest is not None and ver is not None and latest == ver),
+                    "link": link
                 })
 
             # NEW: classify and separate dependencies
@@ -341,7 +366,7 @@ def upload_file():
             return render_template("upload.html", error=f"Unexpected error: {e}")
 
     # GET
-    return render_template("upload.html")
+    return render_template("upload.html", current_year=datetime.now().year,app_version="1.0.0")
 
 # ---------------------------
 # Graph route at "/graph"

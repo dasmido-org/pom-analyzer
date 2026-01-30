@@ -38,18 +38,63 @@ def _resolve_prop(value, props, project_vars=None):
 # Remote POM fetching (for BOM imports / parent)
 # ---------------------------
 
+_MAVEN_BASE = "https://repo1.maven.org/maven2"
+_CENTRAL_CACHE = {"gav": {}, "ga": {}}
+
 def _fetch_pom(groupId, artifactId, version):
     """Download and parse a POM from Maven Central."""
     try:
-        base = "https://repo1.maven.org/maven2"
         path = f"{groupId.replace('.', '/')}/{artifactId}/{version}/{artifactId}-{version}.pom"
-        url = f"{base}/{path}"
+        url = f"{_MAVEN_BASE}/{path}"
         r = requests.get(url, timeout=8)
         if r.status_code != 200:
             return None
         return ET.fromstring(r.text)
     except Exception:
         return None
+
+def _exists_on_maven_central_gav(groupId, artifactId, version):
+    """
+    Check if a specific GAV exists on Maven Central by probing its POM.
+    Prefer HEAD; fall back to GET if HEAD is not allowed.
+    """
+    if not (groupId and artifactId and version):
+        return False
+    key = f"{groupId}:{artifactId}:{version}"
+    if key in _CENTRAL_CACHE["gav"]:
+        return _CENTRAL_CACHE["gav"][key]
+    try:
+        path = f"{groupId.replace('.', '/')}/{artifactId}/{version}/{artifactId}-{version}.pom"
+        url = f"{_MAVEN_BASE}/{path}"
+        r = requests.head(url, timeout=6)
+        ok = (r.status_code == 200)
+        if r.status_code in (403, 405):  # some CDNs disallow HEAD
+            r = requests.get(url, timeout=6)
+            ok = (r.status_code == 200)
+    except Exception:
+        ok = False
+    _CENTRAL_CACHE["gav"][key] = ok
+    return ok
+
+def _exists_on_maven_central_ga(groupId, artifactId):
+    """
+    Check if artifact (GA) is published on Maven Central by verifying maven-metadata.xml.
+    Useful when version is managed and not explicitly present in dependency.
+    """
+    if not (groupId and artifactId):
+        return False
+    key = f"{groupId}:{artifactId}"
+    if key in _CENTRAL_CACHE["ga"]:
+        return _CENTRAL_CACHE["ga"][key]
+    try:
+        path = f"{groupId.replace('.', '/')}/{artifactId}/maven-metadata.xml"
+        url = f"{_MAVEN_BASE}/{path}"
+        r = requests.get(url, timeout=6)
+        ok = (r.status_code == 200)
+    except Exception:
+        ok = False
+    _CENTRAL_CACHE["ga"][key] = ok
+    return ok
 
 # ---------------------------
 # DependencyManagement parsing (supports imported BOMs)
@@ -119,6 +164,9 @@ def _collect_bom_imports(imports, max_depth=2, seen=None):
 def build_graph_elements_from_pom(xml_content):
     """
     Parse a pom.xml string and return Cytoscape elements (nodes/edges) plus a title.
+    Adds classification of dependencies:
+      - origin="central" if dependency (GAV or GA) exists on Maven Central
+      - origin="custom" otherwise
     """
     root = ET.fromstring(xml_content)
     ns_uri = root.tag.split("}")[0].strip("{") if "}" in root.tag else ""
@@ -182,6 +230,20 @@ def build_graph_elements_from_pom(xml_content):
             parent_dep_mgmt, parent_import_boms = _parse_dep_mgmt(parent_root, pns, props=bom_props, project_vars=None)
             parent_bom_entries = _collect_bom_imports(parent_import_boms, max_depth=2)
 
+    # Build quick lookups for version resolution
+    mgmt_index = {(g, a): (g, a, v) for (g, a, v) in dep_mgmt}
+    parent_mgmt_index = {(g, a): (g, a, v) for (g, a, v) in parent_dep_mgmt}
+    parent_bom_index = {(g, a): (g, a, v) for (g, a, v) in parent_bom_entries}
+
+    def _resolve_effective_version(gid, aid, declared_ver):
+        """Resolve effective version using declared version or from mgmt indices."""
+        if declared_ver:
+            return declared_ver
+        for idx in (mgmt_index, parent_mgmt_index, parent_bom_index):
+            if (gid, aid) in idx:
+                return idx[(gid, aid)][2]  # version
+        return None
+
     # ------------- Build Cytoscape elements -------------
     elements = []
 
@@ -199,17 +261,52 @@ def build_graph_elements_from_pom(xml_content):
             "data": {"id": f"{project_id}=>{parent_id}", "source": project_id, "target": parent_id, "label": "parent"}
         })
 
-    # Dependency nodes + edges from project
+    # Dependency nodes + edges from project (+ origin classification)
+    seen_nodes = set(el.get("data", {}).get("id") for el in elements if "data" in el)
     for dep in deps:
-        dep_node_id = f"dep|{dep['gid']}:{dep['aid']}"  # by GA (not version) to merge multiple uses
-        if not any(el.get("data", {}).get("id") == dep_node_id for el in elements):
+        gid, aid, ver = dep["gid"], dep["aid"], dep["ver"]
+        eff_ver = _resolve_effective_version(gid, aid, ver)
+
+        # Determine origin (central vs custom)
+        # Prefer GAV check; fall back to GA if version is unresolved.
+        is_central = False
+        if eff_ver:
+            is_central = _exists_on_maven_central_gav(gid, aid, eff_ver)
+        else:
+            # If artifact family exists on central, we treat it as central.
+            is_central = _exists_on_maven_central_ga(gid, aid)
+
+        origin = "central" if is_central else "custom"
+
+        dep_node_id = f"dep|{gid}:{aid}"  # merge by GA
+        if dep_node_id not in seen_nodes:
             elements.append({
-                "data": {"id": dep_node_id, "label": f"{dep['gid']}:{dep['aid']}:{dep['ver'] or ''}", "type": "dependency"}
+                "data": {
+                    "id": dep_node_id,
+                    "label": f"{gid}:{aid}:{eff_ver or ver or ''}",
+                    "type": "dependency",
+                    "origin": origin
+                }
             })
+            seen_nodes.add(dep_node_id)
+        else:
+            # If node already existed (from another edge), try to retain 'central' if any edge says central
+            for el in elements:
+                if el.get("data", {}).get("id") == dep_node_id and el.get("data", {}).get("type") == "dependency":
+                    # Upgrade to central if any detection says central
+                    if el["data"].get("origin") != "central" and origin == "central":
+                        el["data"]["origin"] = "central"
+                    # Ensure best label carries resolved version if available
+                    if eff_ver and el["data"].get("label", "").endswith(":"):
+                        el["data"]["label"] = f"{gid}:{aid}:{eff_ver}"
+
         elements.append({
-            "data": {"id": f"{project_id}=>{dep_node_id}|{dep['scope']}",
-                     "source": project_id, "target": dep_node_id,
-                     "label": dep["scope"]}
+            "data": {
+                "id": f"{project_id}=>{dep_node_id}|{dep['scope']}",
+                "source": project_id,
+                "target": dep_node_id,
+                "label": dep["scope"]
+            }
         })
 
     # Project-level dependencyManagement nodes + edges
@@ -219,16 +316,15 @@ def build_graph_elements_from_pom(xml_content):
             elements.append({
                 "data": {"id": mgmt_id, "label": f"{gid}:{aid}:{ver or ''} (mgmt)", "type": "depMgmt"}
             })
-        # connect project to its mgmt catalog
         elements.append({
             "data": {"id": f"{project_id}=>{mgmt_id}", "source": project_id, "target": mgmt_id, "label": "manages"}
         })
 
     # Link dependencies to their managed entries (project-level)
-    mgmt_index = {(g, a): (g, a, v) for (g, a, v) in dep_mgmt}
+    mgmt_index_simple = {(g, a): (g, a, v) for (g, a, v) in dep_mgmt}
     for dep in deps:
         key = (dep["gid"], dep["aid"])
-        if key in mgmt_index:
+        if key in mgmt_index_simple:
             mgmt_id = f"mgmt|{key[0]}:{key[1]}"
             dep_node_id = f"dep|{dep['gid']}:{dep['aid']}"
             elements.append({
@@ -236,25 +332,25 @@ def build_graph_elements_from_pom(xml_content):
             })
 
     # Parent-level dependencyManagement nodes + edges
-    for (gid, aid, ver) in parent_dep_mgmt:
-        pm_id = f"parentmgmt|{gid}:{aid}"
-        if not any(el.get("data", {}).get("id") == pm_id for el in elements):
-            elements.append({
-                "data": {"id": pm_id, "label": f"{gid}:{aid}:{ver or ''} (parent mgmt)", "type": "parentDepMgmt"}
-            })
-        if parent_id:
+    if parent_id:
+        for (gid, aid, ver) in parent_dep_mgmt:
+            pm_id = f"parentmgmt|{gid}:{aid}"
+            if not any(el.get("data", {}).get("id") == pm_id for el in elements):
+                elements.append({
+                    "data": {"id": pm_id, "label": f"{gid}:{aid}:{ver or ''} (parent mgmt)", "type": "parentDepMgmt"}
+                })
             elements.append({
                 "data": {"id": f"{parent_id}=>{pm_id}", "source": parent_id, "target": pm_id, "label": "manages"}
             })
 
     # Imported BOM entries from Parent
-    for (gid, aid, ver) in parent_bom_entries:
-        bom_id = f"parentbom|{gid}:{aid}"
-        if not any(el.get("data", {}).get("id") == bom_id for el in elements):
-            elements.append({
-                "data": {"id": bom_id, "label": f"{gid}:{aid}:{ver or ''} (BOM)", "type": "parentBOM"}
-            })
-        if parent_id:
+    if parent_id:
+        for (gid, aid, ver) in parent_bom_entries:
+            bom_id = f"parentbom|{gid}:{aid}"
+            if not any(el.get("data", {}).get("id") == bom_id for el in elements):
+                elements.append({
+                    "data": {"id": bom_id, "label": f"{gid}:{aid}:{ver or ''} (BOM)", "type": "parentBOM"}
+                })
             elements.append({
                 "data": {"id": f"{parent_id}=>{bom_id}", "source": parent_id, "target": bom_id, "label": "import"}
             })

@@ -4,8 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Maven Health Check | POM Analyzer</title>
+
+  <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
   <style>
     :root {
       --primary: #4f46e5;
@@ -24,7 +27,10 @@
       color: var(--text-main);
       margin: 0;
       line-height: 1.5;
-       .container { max-width: 1000px; margin: 3rem auto; padding: 0 1.5rem; }
+    }
+
+    /* Container must NOT be nested inside body rule */
+    .container { max-width: 1000px; margin: 3rem auto; padding: 0 1.5rem; }
 
     .header { text-align: center; margin-bottom: 3rem; }
     .header h1 { font-size: 2.5rem; font-weight: 800; color: var(--primary); margin-bottom: 0.5rem; }
@@ -95,9 +101,91 @@
       margin-bottom: 1rem;
     }
 
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1.5rem;
+    }
 
     .hint { font-size: 0.8rem; color: var(--text-muted); display: block; margin-top: 4px; }
+
+    footer {
+      margin-top: 3rem;
+      padding: 1.5rem 0;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      border-top: 1px solid var(--border);
+    }
+
+    /* --- Loading UX --- */
+    .btn-loading {
+      position: relative;
+      pointer-events: none;
+      opacity: 0.85;
+    }
+    .btn-loading .btn-text { visibility: hidden; }
+    .btn-loading::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 18px;
+      height: 18px;
+      margin-top: -9px;
+      margin-left: -9px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.4);
+      border-top-color: #ffffff;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .inline-status {
+      display: none;
+      margin-top: 0.75rem;
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      text-align: center;
+    }
+
+    .loading-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(255,255,255,0.75);
+      backdrop-filter: blur(2px);
+      z-index: 9999;
+    }
+    .loading-overlay .loader {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      box-shadow: 0 10px 20px rgba(0,0,0,0.08);
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      color: var(--text-main);
+      min-width: 280px;
+      justify-content: center;
+    }
+    .loading-overlay .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--primary);
+      animation: bounce 1s infinite ease-in-out;
+    }
+    .loading-overlay .dot:nth-child(2) { animation-delay: 0.15s; }
+    .loading-overlay .dot:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+      40% { transform: scale(1); opacity: 1; }
+    }
   </style>
 </head>
 
@@ -111,8 +199,9 @@
   <div class="upload-card">
     <form method="post" enctype="multipart/form-data">
       <input type="file" name="file" accept=".xml" id="fileInput">
-      <button type="submit">Analyze Now</button>
+      <button type="submit" id="analyzeBtn"><span class="btn-text">Analyze Now</span></button>
     </form>
+    <p class="inline-status" id="inlineStatus">Searching Maven Central for dependency versions…</p>
   </div>
 
   {% if error %}
@@ -130,10 +219,10 @@
         <table>
           <thead><tr><th colspan="2">Project Identity</th></tr></thead>
           <tbody>
-            <tr><td><strong>Name (Artifact)</strong><span class="hint">How the computer identifies this</span></td><td>{{ artifactId }}</td></tr>
-            <tr><td><strong>Group</strong><span class="hint">The organization owner</span></td><td>{{ groupId }}</td></tr>
-            <tr><td><strong>Version</strong></td><td><span class="pill pill-info">{{ version }}</span></td></tr>
-            <tr><td><strong>Type</strong></td><td>{{ packaging }}</td></tr>
+          <tr><td><strong>Name (Artifact)</strong><span class="hint">How the computer identifies this</span></td><td>{{ artifactId }}</td></tr>
+          <tr><td><strong>Group</strong><span class="hint">The organization owner</span></td><td>{{ groupId }}</td></tr>
+          <tr><td><strong>Version</strong></td><td><span class="pill pill-info">{{ version }}</span></td></tr>
+          <tr><td><strong>Type</strong></td><td>{{ packaging }}</td></tr>
           </tbody>
         </table>
       </div>
@@ -142,10 +231,10 @@
         <table>
           <thead><tr><th colspan="2">Parent POM</th></tr></thead>
           <tbody>
-            <tr><th>groupId</th><td>{{ parent_groupId }}</td></tr>
-            <tr><th>artifactId</th><td>{{ parent_artifactId }}</td></tr>
-            <tr><th>version</th><td>{{ parent_version }}</td></tr>
-            <tr><th>relativePath</th><td>{{ parent_relativePath }}</td></tr>
+          <tr><th>groupId</th><td>{{ parent_groupId }}</td></tr>
+          <tr><th>artifactId</th><td>{{ parent_artifactId }}</td></tr>
+          <tr><th>version</th><td>{{ parent_version }}</td></tr>
+          <tr><th>relativePath</th><td>{{ parent_relativePath }}</td></tr>
           </tbody>
         </table>
       </div>
@@ -154,13 +243,13 @@
         <table>
           <thead><tr><th>Properties</th><th>Value</th></tr></thead>
           <tbody>
-            {% if properties %}
-              {% for k, v in properties.items() %}
-                <tr><td>{{ k }}</td><td><code>{{ v }}</code></td></tr>
-              {% endfor %}
-            {% else %}
-              <tr><td colspan="2">No custom settings found.</td></tr>
-            {% endif %}
+          {% if properties %}
+            {% for k, v in properties.items() %}
+              <tr><td>{{ k }}</td><td><code>{{ v }}</code></td></tr>
+            {% endfor %}
+          {% else %}
+            <tr><td colspan="2">No custom settings found.</td></tr>
+          {% endif %}
           </tbody>
         </table>
       </div>
@@ -172,13 +261,13 @@
       <table>
         <thead><tr><th>Tool Name</th><th>Version</th></tr></thead>
         <tbody>
-          {% if plugins %}
-            {% for p in plugins %}
-              <tr><td>{{ p[1] }}<br><small style="color:var(--text-muted)">{{ p[0] }}</small></td><td>{{ p[2] }}</td></tr>
-            {% endfor %}
-          {% else %}
-            <tr><td colspan="2">No build tools listed.</td></tr>
-          {% endif %}
+        {% if plugins %}
+          {% for p in plugins %}
+            <tr><td>{{ p[1] }}<br><small style="color:var(--text-muted)">{{ p[0] }}</small></td><td>{{ p[2] }}</td></tr>
+          {% endfor %}
+        {% else %}
+          <tr><td colspan="2">No build tools listed.</td></tr>
+        {% endif %}
         </tbody>
       </table>
     </div>
@@ -190,9 +279,9 @@
         <table>
           <thead><tr><th colspan="2">Main Dependencies</th></tr></thead>
           <tbody>
-            {% for d in main_deps %}
-              <tr><td>{{ d[1] }}</td><td><small>{{ d[2] }}</small></td></tr>
-            {% endfor %}
+          {% for d in main_deps %}
+            <tr><td>{{ d[1] }}</td><td><small>{{ d[2] }}</small></td></tr>
+          {% endfor %}
           </tbody>
         </table>
       </div>
@@ -201,9 +290,9 @@
         <table>
           <thead><tr><th colspan="2">Test Dependencies</th></tr></thead>
           <tbody>
-            {% for d in test_deps %}
-              <tr><td>{{ d[1] }}</td><td><small>{{ d[2] }}</small></td></tr>
-            {% endfor %}
+          {% for d in test_deps %}
+            <tr><td>{{ d[1] }}</td><td><small>{{ d[2] }}</small></td></tr>
+          {% endfor %}
           </tbody>
         </table>
       </div>
@@ -217,31 +306,40 @@
         <tr>
           <th>Dependency</th>
           <th>Your Version</th>
-          <th>Latest Online</th>
+          <th>Compatible Online Version</th>
           <th>Action Needed</th>
           <th>Link</th>
         </tr>
         </thead>
         <tbody>
-          {% if version_updates %}
-            {% for vu in version_updates %}
-              <tr>
-                <td><strong>{{ vu.artifactId }}</strong></td>
-                <td>{{ vu.current }}</td>
-                <td>{{ vu.latest }}</td>
-                <td>
-                  {% if vu.up_to_date %}
-                    <span class="pill status-ok">✓ Up to date</span>
-                  {% else %}
-                    <span class="pill status-warn">Update Available</span>
-                  {% endif %}
-                </td>
-                <td></td>
-              </tr>
-            {% endfor %}
-          {% else %}
-            <tr><td colspan="4">Everything is looking good!</td></tr>
-          {% endif %}
+        {% if version_updates %}
+          {% for vu in version_updates %}
+            <tr>
+              <td><strong>{{ vu.artifactId }}</strong></td>
+              <td>{{ vu.current }}</td>
+              <td>{{ vu.latest }}</td>
+              <td>
+                {% if vu.up_to_date %}
+                  <span class="pill status-ok">✓ Up to date</span>
+                {% else %}
+                  <span class="pill status-warn">Update Available</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if vu.link %}
+                  <a href="{{ vu.link }}" target="_blank" rel="noopener noreferrer"
+                     style="text-decoration:none; background: var(--primary); color: #fff; padding: 0.4rem 0.75rem; border-radius: 6px; font-weight: 600;">
+                    View
+                  </a>
+                {% else %}
+                  <span style="color:var(--text-muted)">N/A</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          <tr><td colspan="5">Everything is looking good!</td></tr>
+        {% endif %}
         </tbody>
       </table>
     </div>
@@ -255,17 +353,17 @@
         <table>
           <thead><tr><th colspan="3">Public Maven (Central)</th></tr></thead>
           <tbody>
-            {% if maven_deps %}
-              {% for d in maven_deps %}
-                <tr>
-                  <td><code>{{ d.groupId }}</code></td>
-                  <td>{{ d.artifactId }}</td>
-                  <td><span class="pill pill-info">{{ d.version }}</span></td>
-                </tr>
-              {% endfor %}
-            {% else %}
-              <tr><td colspan="3">No public Maven dependencies detected.</td></tr>
-            {% endif %}
+          {% if maven_deps %}
+            {% for d in maven_deps %}
+              <tr>
+                <td><code>{{ d.groupId }}</code></td>
+                <td>{{ d.artifactId }}</td>
+                <td><span class="pill pill-info">{{ d.version }}</span></td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            <tr><td colspan="3">No public Maven dependencies detected.</td></tr>
+          {% endif %}
           </tbody>
         </table>
       </div>
@@ -275,24 +373,88 @@
         <table>
           <thead><tr><th colspan="3">Custom / Private / Non‑Central</th></tr></thead>
           <tbody>
-            {% if custom_deps %}
-              {% for d in custom_deps %}
-                <tr>
-                  <td><code>{{ d.groupId }}</code></td>
-                  <td>{{ d.artifactId }}</td>
-                  <td>{{ d.class }}<br><small style="color:var(--text-muted)">{{ d.reason }}</small></td>
-                </tr>
-              {% endfor %}
-            {% else %}
-              <tr><td colspan="3">No custom dependencies detected.</td></tr>
-            {% endif %}
+          {% if custom_deps %}
+            {% for d in custom_deps %}
+              <tr>
+                <td><code>{{ d.groupId }}</code></td>
+                <td>{{ d.artifactId }}</td>
+                <td>{{ d.class }}<br><small style="color:var(--text-muted)">{{ d.reason }}</small></td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            <tr><td colspan="3">No custom dependencies detected.</td></tr>
+          {% endif %}
           </tbody>
         </table>
       </div>
     </div>
     <!-- END NEW SECTION -->
-
   {% endif %}
+
+  <footer>
+    Created by <strong>Alhayaj Mohammed</strong> • 
+    © {{ current_year }} • 
+    Version {{ app_version }}
+  </footer>
 </div>
+
+<!-- Loading script at end of body so DOM is ready -->
+<script>
+(function () {
+  const form = document.querySelector('form[method="post"]');
+  const fileInput = document.getElementById('fileInput');
+  const analyzeBtn = document.getElementById('analyzeBtn');
+  const inlineStatus = document.getElementById('inlineStatus');
+
+  if (!form || !analyzeBtn) return; // Safety
+
+  // Create overlay once
+  const overlay = document.createElement('div');
+  overlay.className = 'loading-overlay';
+  overlay.setAttribute('aria-hidden', 'true');
+  overlay.innerHTML = `
+    <div class="loader" role="status" aria-live="polite">
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      <div>Analyzing your POM &amp; querying Maven Central…</div>
+    </div>`;
+  document.body.appendChild(overlay);
+
+  function startLoadingUI() {
+    analyzeBtn.classList.add('btn-loading');
+    analyzeBtn.disabled = true;
+    if (inlineStatus) inlineStatus.style.display = 'block';
+    overlay.style.display = 'block';
+  }
+
+  function stopLoadingUI() {
+    analyzeBtn.classList.remove('btn-loading');
+    analyzeBtn.disabled = false;
+    if (inlineStatus) inlineStatus.style.display = 'none';
+    overlay.style.display = 'none';
+  }
+
+  function hasFileSelected() {
+    return fileInput && fileInput.files && fileInput.files.length > 0;
+  }
+
+  form.addEventListener('submit', function (e) {
+    if (!hasFileSelected()) {
+      e.preventDefault();
+      alert('Please select a pom.xml file before analyzing.');
+      return;
+    }
+    // Show loading and let the normal POST continue
+    startLoadingUI();
+
+    // Safety fallback: if navigation is blocked, revert after 60s
+    setTimeout(stopLoadingUI, 60000);
+  });
+
+  // When page is shown (including bfcache), ensure UI reset
+  window.addEventListener('pageshow', function () {
+    stopLoadingUI();
+  });
+})();
+</script>
 </body>
 </html>
