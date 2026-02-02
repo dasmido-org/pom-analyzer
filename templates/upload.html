@@ -9,20 +9,21 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../static/css/style.css">
-
 </head>
 
 <body>
 <div class="container">
   <header class="header">
     <h1>Maven POM Analyzer</h1>
-    <p>Upload your <code>pom.xml</code> file to see what's inside your project and check for updates.</p>
+    <p>Upload your <code>pom.xml</code> file to inspect project metadata and dependency status.</p>
   </header>
 
   <div class="upload-card">
     <form method="post" enctype="multipart/form-data">
       <input type="file" name="file" accept=".xml" id="fileInput">
-      <button type="submit" id="analyzeBtn"><span class="btn-text">Analyze Now</span></button>
+      <button type="submit" id="analyzeBtn">
+        <span class="btn-text">Analyze Now</span>
+      </button>
     </form>
     <p class="inline-status" id="inlineStatus">Searching Maven Central for dependency versions…</p>
   </div>
@@ -36,192 +37,171 @@
       📂 Analyzing: <span class="pill pill-info">{{ filename }}</span>
     </div>
 
-    <!-- PROJECT IDENTITY / PARENT / PROPERTIES -->
+    <!-- Basic Project Info -->
     <div class="grid">
       <div class="card">
         <table>
           <thead><tr><th colspan="2">Project Identity</th></tr></thead>
           <tbody>
-          <tr><td><strong>Name (Artifact)</strong><span class="hint">How the computer identifies this</span></td><td>{{ artifactId }}</td></tr>
-          <tr><td><strong>Group</strong><span class="hint">The organization owner</span></td><td>{{ groupId }}</td></tr>
-          <tr><td><strong>Version</strong></td><td><span class="pill pill-info">{{ version }}</span></td></tr>
-          <tr><td><strong>Type</strong></td><td>{{ packaging }}</td></tr>
+            <tr><td><strong>Artifact</strong></td><td>{{ artifactId }}</td></tr>
+            <tr><td><strong>Group</strong></td><td>{{ groupId }}</td></tr>
+            <tr><td><strong>Version</strong></td><td><span class="pill pill-info">{{ version }}</span></td></tr>
+            <tr><td><strong>Packaging</strong></td><td>{{ packaging }}</td></tr>
           </tbody>
         </table>
       </div>
 
+      <!-- Parent -->
       <div class="card">
         <table>
           <thead><tr><th colspan="2">Parent POM</th></tr></thead>
           <tbody>
-          <tr><th>groupId</th><td>{{ parent_groupId }}</td></tr>
-          <tr><th>artifactId</th><td>{{ parent_artifactId }}</td></tr>
-          <tr><th>version</th><td>{{ parent_version }}</td></tr>
-          <tr><th>relativePath</th><td>{{ parent_relativePath }}</td></tr>
+            <tr><th>GroupId</th><td>{{ parent_groupId }}</td></tr>
+            <tr><th>ArtifactId</th><td>{{ parent_artifactId }}</td></tr>
+            <tr><th>Version</th><td>{{ parent_version }}</td></tr>
+            <tr><th>relativePath</th><td>{{ parent_relativePath }}</td></tr>
           </tbody>
         </table>
       </div>
 
+      <!-- Properties -->
       <div class="card">
         <table>
           <thead><tr><th>Properties</th><th>Value</th></tr></thead>
           <tbody>
-          {% if properties %}
-            {% for k, v in properties.items() %}
-              <tr><td>{{ k }}</td><td><code>{{ v }}</code></td></tr>
-            {% endfor %}
-          {% else %}
-            <tr><td colspan="2">No custom settings found.</td></tr>
-          {% endif %}
+            {% if properties %}
+              {% for k, v in properties.items() %}
+                <tr><td>{{ k }}</td><td><code>{{ v }}</code></td></tr>
+              {% endfor %}
+            {% else %}
+              <tr><td colspan="2">No custom properties</td></tr>
+            {% endif %}
           </tbody>
         </table>
       </div>
     </div>
 
-    <!-- PLUGINS -->
-    <h3 class="section-title">🛠️ Build Tools (Plugins)</h3>
+    <!-- Plugins -->
+    <h3 class="section-title">🛠️ Build Plugins</h3>
     <div class="card">
       <table>
-        <thead><tr><th>Tool Name</th><th>Version</th></tr></thead>
+        <thead><tr><th>Plugin</th><th>Version</th></tr></thead>
         <tbody>
-        {% if plugins %}
           {% for p in plugins %}
-            <tr><td>{{ p[1] }}<br><small style="color:var(--text-muted)">{{ p[0] }}</small></td><td>{{ p[2] }}</td></tr>
+            <tr>
+              <td>{{ p[1] }}<br><small>{{ p[0] }}</small></td>
+              <td>{{ p[2] }}</td>
+            </tr>
           {% endfor %}
-        {% else %}
-          <tr><td colspan="2">No build tools listed.</td></tr>
-        {% endif %}
         </tbody>
       </table>
     </div>
 
-    <!-- DEPENDENCIES -->
-    <h3 class="section-title">📦 Project Dependencies</h3>
+    <!-- Dependencies -->
+    <h3 class="section-title">📦 Dependencies</h3>
     <div class="grid">
       <div class="card">
         <table>
           <thead><tr><th colspan="2">Main Dependencies</th></tr></thead>
           <tbody>
-          {% for d in main_deps %}
-            <tr><td>{{ d[1] }}</td><td><small>{{ d[2] }}</small></td></tr>
-          {% endfor %}
+            {% for d in main_deps %}
+              <tr><td>{{ d[1] }}</td><td><small>{{ d[2] }}</small></td></tr>
+            {% endfor %}
           </tbody>
         </table>
       </div>
-
       <div class="card">
         <table>
           <thead><tr><th colspan="2">Test Dependencies</th></tr></thead>
           <tbody>
-          {% for d in test_deps %}
-            <tr><td>{{ d[1] }}</td><td><small>{{ d[2] }}</small></td></tr>
-          {% endfor %}
+            {% for d in test_deps %}
+              <tr><td>{{ d[1] }}</td><td><small>{{ d[2] }}</small></td></tr>
+            {% endfor %}
           </tbody>
         </table>
       </div>
     </div>
 
-    <!-- SMART UPDATE CHECKER -->
+    <!-- SMART UPDATE CHECKER (SEPARATED BY CENTRAL / CUSTOM) -->
     <h3 class="section-title">🚀 Smart Update Checker</h3>
+
+    <!-- Maven Central -->
     <div class="card">
       <table>
         <thead>
-        <tr>
-          <th>Dependency</th>
-          <th>Your Version</th>
-          <th>Compatible Online Version</th>
-          <th>Action Needed</th>
-          <th>Link</th>
-        </tr>
+          <tr><th colspan="5">Maven Central Artifacts</th></tr>
+          <tr>
+            <th>Dependency</th>
+            <th>Your Version</th>
+            <th>Latest</th>
+            <th>Status</th>
+            <th>Link</th>
+          </tr>
         </thead>
         <tbody>
-        {% if version_updates %}
-          {% for vu in version_updates %}
-            <tr>
-              <td><strong>{{ vu.artifactId }}</strong></td>
-              <td>{{ vu.current }}</td>
-              <td>{{ vu.latest }}</td>
-              <td>
-                {% if vu.up_to_date %}
-                  <span class="pill status-ok">✓ Up to date</span>
-                {% else %}
-                  <span class="pill status-warn">Update Available</span>
-                {% endif %}
-              </td>
-              <td>
-                {% if vu.link %}
-                  <a href="{{ vu.link }}" target="_blank" rel="noopener noreferrer"
-                     style="text-decoration:none; background: var(--primary); color: #fff; padding: 0.4rem 0.75rem; border-radius: 6px; font-weight: 600;">
+          {% if version_updates_central %}
+            {% for vu in version_updates_central %}
+              <tr>
+                <td>{{ vu.artifactId }}<br><small>{{ vu.groupId }}</small></td>
+                <td>{{ vu.current }}</td>
+                <td>{{ vu.latest }}</td>
+                <td>
+                  {% if vu.up_to_date %}
+                    <span class="pill status-ok">✓ Up to date</span>
+                  {% else %}
+                    <span class="pill status-warn">Update Available</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <a href="{{ vu.link }}" target="_blank"
+                     style="background: var(--primary); color: #fff; padding: 0.4rem 0.75rem; border-radius: 6px; font-weight: 600;">
                     View
                   </a>
-                {% else %}
-                  <span style="color:var(--text-muted)">N/A</span>
-                {% endif %}
-              </td>
-            </tr>
-          {% endfor %}
-        {% else %}
-          <tr><td colspan="5">Everything is looking good!</td></tr>
-        {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            <tr><td colspan="5">No Maven Central artifacts detected.</td></tr>
+          {% endif %}
         </tbody>
       </table>
     </div>
 
-    <!-- 🔥 NEW: DEPENDENCY CLASSIFICATION -->
-    <h3 class="section-title">🔍 Dependency Classification (Custom vs Maven Central)</h3>
-
-    <div class="grid">
-      <!-- Public Maven Central -->
-      <div class="card">
-        <table>
-          <thead><tr><th colspan="3">Public Maven (Central)</th></tr></thead>
-          <tbody>
-          {% if maven_deps %}
-            {% for d in maven_deps %}
-              <tr>
-                <td><code>{{ d.groupId }}</code></td>
-                <td>{{ d.artifactId }}</td>
-                <td><span class="pill pill-info">{{ d.version }}</span></td>
-              </tr>
-            {% endfor %}
-          {% else %}
-            <tr><td colspan="3">No public Maven dependencies detected.</td></tr>
-          {% endif %}
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Custom / Private / Non‑Central -->
-      <div class="card">
-        <table>
-          <thead><tr><th colspan="3">Custom / Private / Non‑Central</th></tr></thead>
-          <tbody>
-          {% if custom_deps %}
-            {% for d in custom_deps %}
-              <tr>
-                <td><code>{{ d.groupId }}</code></td>
-                <td>{{ d.artifactId }}</td>
-                <td>{{ d.class }}<br><small style="color:var(--text-muted)">{{ d.reason }}</small></td>
-              </tr>
-            {% endfor %}
-          {% else %}
-            <tr><td colspan="3">No custom dependencies detected.</td></tr>
-          {% endif %}
-          </tbody>
-        </table>
-      </div>
+    <!-- Custom / Non‑Central -->
+    <div class="card" style="margin-top: 1rem;">
+      <table>
+        <thead>
+          <tr><th colspan="4">Custom / Private / Non‑Central Dependencies</th></tr>
+          <tr>
+            <th>Dependency</th>
+            <th>Your Version</th>
+            <th>Class</th>
+            <th>Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% if version_updates_custom %}
+          {% for vu in version_updates_custom %}
+            <tr>
+              <td>{{ vu.artifactId }}<br><small>{{ vu.groupId }}</small></td>
+              <td>{{ vu.current }}</td>
+              <td><span class="pill pill-info">{{ vu.class }}</span></td>
+              <td><small>{{ vu.reason }}</small></td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          <tr><td colspan="4">No custom or private dependencies detected.</td></tr>
+        {% endif %}
+        </tbody>
+      </table>
     </div>
-    <!-- END NEW SECTION -->
   {% endif %}
 
   <footer>
-    A. Mohammed • 
-    © 2026 • 
-    Version 1.0.0
+    A. Mohammed • © 2026 • Version 1.0.0
   </footer>
 </div>
 
-<!-- Loading script at end of body so DOM is ready -->
 <script>
 (function () {
   const form = document.querySelector('form[method="post"]');
@@ -229,53 +209,28 @@
   const analyzeBtn = document.getElementById('analyzeBtn');
   const inlineStatus = document.getElementById('inlineStatus');
 
-  if (!form || !analyzeBtn) return; // Safety
+  if (!form || !analyzeBtn) return;
 
-  // Create overlay once
   const overlay = document.createElement('div');
   overlay.className = 'loading-overlay';
-  overlay.setAttribute('aria-hidden', 'true');
   overlay.innerHTML = `
-    <div class="loader" role="status" aria-live="polite">
+    <div class="loader">
       <div class="dot"></div><div class="dot"></div><div class="dot"></div>
-      <div>Analyzing your POM &amp; querying Maven Central…</div>
+      <div>Analyzing POM…</div>
     </div>`;
   document.body.appendChild(overlay);
 
-  function startLoadingUI() {
-    analyzeBtn.classList.add('btn-loading');
-    analyzeBtn.disabled = true;
-    if (inlineStatus) inlineStatus.style.display = 'block';
-    overlay.style.display = 'block';
-  }
-
-  function stopLoadingUI() {
-    analyzeBtn.classList.remove('btn-loading');
-    analyzeBtn.disabled = false;
-    if (inlineStatus) inlineStatus.style.display = 'none';
-    overlay.style.display = 'none';
-  }
-
-  function hasFileSelected() {
-    return fileInput && fileInput.files && fileInput.files.length > 0;
-  }
-
-  form.addEventListener('submit', function (e) {
-    if (!hasFileSelected()) {
+  form.addEventListener('submit', (e) => {
+    if (!fileInput.files.length) {
       e.preventDefault();
-      alert('Please select a pom.xml file before analyzing.');
+      alert("Select a pom.xml file");
       return;
     }
-    // Show loading and let the normal POST continue
-    startLoadingUI();
-
-    // Safety fallback: if navigation is blocked, revert after 60s
-    setTimeout(stopLoadingUI, 60000);
+    overlay.style.display = 'block';
   });
 
-  // When page is shown (including bfcache), ensure UI reset
-  window.addEventListener('pageshow', function () {
-    stopLoadingUI();
+  window.addEventListener('pageshow', () => {
+    overlay.style.display = 'none';
   });
 })();
 </script>
